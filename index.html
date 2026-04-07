@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Scalping AI - Personal Trading Assistant</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            600: '#475569',
+                        },
+                        trading: {
+                            green: '#10b981',
+                            red: '#ef4444',
+                            blue: '#3b82f6',
+                            yellow: '#f59e0b',
+                            purple: '#8b5cf6',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- TradingView Lightweight Charts -->
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+    
+    <!-- html2canvas for screenshot export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        
+        /* Glassmorphism */
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        /* Loading Animation */
+        .loading-spinner {
+            border: 3px solid rgba(59, 130, 246, 0.3);
+            border-radius: 50%;
+            border-top: 3px solid #3b82f6;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Pulse Animation for Live Price */
+        .price-up {
+            animation: pulseGreen 0.5s ease;
+        }
+        .price-down {
+            animation: pulseRed 0.5s ease;
+        }
+        
+        @keyframes pulseGreen {
+            0%, 100% { color: #10b981; }
+            50% { color: #34d399; text-shadow: 0 0 10px #10b981; }
+        }
+        @keyframes pulseRed {
+            0%, 100% { color: #ef4444; }
+            50% { color: #f87171; text-shadow: 0 0 10px #ef4444; }
+        }
+        
+        /* Chart Container */
+        #chart-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* Tooltip */
+        .custom-tooltip {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 12px;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+        }
+        
+        /* Pair List Item */
+        .pair-item {
+            transition: all 0.2s ease;
+        }
+        .pair-item:hover {
+            background: rgba(59, 130, 246, 0.1);
+            transform: translateX(4px);
+        }
+        
+        /* Analysis Card */
+        .analysis-card {
+            background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.9));
+            border-left: 4px solid #3b82f6;
+        }
+        
+        /* Confidence Bar */
+        .confidence-bar {
+            height: 8px;
+            border-radius: 4px;
+            background: #334155;
+            overflow: hidden;
+        }
+        .confidence-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+    </style>
+</head>
+<body class="bg-dark-900 text-gray-100 min-h-screen">
+    <!-- Disclaimer Modal -->
+    <div id="disclaimerModal" class="fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-4">
+        <div class="glass rounded-xl max-w-2xl w-full p-6 border-2 border-trading-yellow">
+            <div class="flex items-center gap-3 mb-4">
+                <i class="fas fa-exclamation-triangle text-trading-yellow text-3xl"></i>
+                <h2 class="text-2xl font-bold text-trading-yellow">PERINGATAN PENTING</h2>
+            </div>
+            <div class="space-y-4 text-gray-300">
+                <p class="text-lg font-semibold text-white">HANYA UNTUK TUJUAN PENDIDIKAN - BUKAN SARAN KEUANGAN</p>
+                <ul class="list-disc list-inside space-y-2 text-sm">
+                    <li>Trading cryptocurrency memiliki risiko tinggi dan dapat menyebabkan kehilangan seluruh modal.</li>
+                    <li>AI analysis adalah prediksi berdasarkan data historis, bukan jaminan profit.</li>
+                    <li>Selalu gunakan manajemen risiko dan stop loss.</li>
+                    <li>API Key Anda hanya disimpan di localStorage browser, tidak dikirim ke server manapun.</li>
+                    <li>Pastikan Anda memahami cara kerja futures trading sebelum menggunakan aplikasi ini.</li>
+                </ul>
+                <div class="bg-red-900/30 border border-red-500/50 rounded-lg p-3 mt-4">
+                    <p class="text-red-400 text-sm font-medium">
+                        <i class="fas fa-shield-alt mr-2"></i>
+                        Keamanan: API Key Anda tetap di browser Anda sendiri. Kami tidak memiliki akses ke key Anda.
+                    </p>
+                </div>
+            </div>
+            <button onclick="closeDisclaimer()" class="mt-6 w-full bg-trading-yellow text-dark-900 font-bold py-3 rounded-lg hover:bg-yellow-400 transition">
+                Saya Mengerti dan Setuju
+            </button>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="glass sticky top-0 z-40 border-b border-dark-700">
+        <div class="max-w-full px-4 py-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-trading-blue to-trading-purple rounded-lg flex items-center justify-center">
+                        <i class="fas fa-chart-line text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold bg-gradient-to-r from-trading-blue to-trading-purple bg-clip-text text-transparent">
+                            Crypto Scalping AI
+                        </h1>
+                        <p class="text-xs text-gray-400">Personal Trading Assistant</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-4">
+                    <!-- Connection Status -->
+                    <div id="connectionStatus" class="flex items-center gap-2 px-3 py-1 rounded-full bg-dark-700 text-sm">
+                        <span class="w-2 h-2 rounded-full bg-gray-500"></span>
+                        <span class="text-gray-400">Disconnected</span>
+                    </div>
+                    
+                    <!-- Live Price Display -->
+                    <div id="livePriceDisplay" class="hidden px-4 py-2 rounded-lg bg-dark-800 border border-dark-700">
+                        <span class="text-gray-400 text-sm">Price:</span>
+                        <span id="livePrice" class="text-lg font-mono font-bold">-</span>
+                    </div>
+                    
+                    <button onclick="exportScreenshot()" class="p-2 rounded-lg bg-dark-700 hover:bg-dark-600 transition" title="Export Screenshot">
+                        <i class="fas fa-camera text-trading-blue"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex h-[calc(100vh-64px)]">
+        <!-- Left Sidebar -->
+        <aside class="w-80 bg-dark-800 border-r border-dark-700 flex flex-col">
+            <!-- API Configuration -->
+            <div class="p-4 border-b border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">
+                    <i class="fas fa-key mr-2"></i>API Configuration
+                </h3>
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-xs text-gray-500 mb-1 block">API Key</label>
+                        <input type="password" id="apiKey" placeholder="Binance API Key" 
+                            class="w-full px-3 py-2 bg-dark-900 border border-dark-700 rounded-lg text-sm focus:border-trading-blue focus:outline-none transition">
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-500 mb-1 block">Secret Key</label>
+                        <input type="password" id="secretKey" placeholder="Binance Secret Key" 
+                            class="w-full px-3 py-2 bg-dark-900 border border-dark-700 rounded-lg text-sm focus:border-trading-blue focus:outline-none transition">
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="saveApiKeys()" class="flex-1 bg-trading-blue hover:bg-blue-600 text-white py-2 rounded-lg text-sm font-medium transition">
+                            <i class="fas fa-save mr-1"></i> Simpan
+                        </button>
+                        <button onclick="clearApiKeys()" class="px-3 py-2 bg-dark-700 hover:bg-dark-600 rounded-lg text-sm transition">
+                            <i class="fas fa-trash text-gray-400"></i>
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-500">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        API Key disimpan di localStorage browser Anda
+                    </p>
+                </div>
+            </div>
+
+            <!-- Timeframe Selection -->
+            <div class="p-4 border-b border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">
+                    <i class="fas fa-clock mr-2"></i>Timeframe
+                </h3>
+                <div class="flex gap-2">
+                    <button onclick="setTimeframe('15m')" id="tf-15m" class="flex-1 py-2 px-3 rounded-lg bg-trading-blue text-white text-sm font-medium transition">
+                        M15
+                    </button>
+                    <button onclick="setTimeframe('1h')" id="tf-1h" class="flex-1 py-2 px-3 rounded-lg bg-dark-700 text-gray-400 text-sm font-medium hover:bg-dark-600 transition">
+                        H1
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pair Search -->
+            <div class="p-4 border-b border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-400 mb-3 uppercase tracking-wider">
+                    <i class="fas fa-search mr-2"></i>Cari Pair
+                </h3>
+                <div class="relative">
+                    <input type="text" id="pairSearch" placeholder="Contoh: BTC, ETH..." 
+                        class="w-full px-3 py-2 pl-10 bg-dark-900 border border-dark-700 rounded-lg text-sm focus:border-trading-blue focus:outline-none transition"
+                        oninput="filterPairs(this.value)">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm"></i>
+                </div>
+            </div>
+
+            <!-- Pair List -->
+            <div class="flex-1 overflow-hidden flex flex-col">
+                <div class="p-3 bg-dark-900/50 border-b border-dark-700 flex items-center justify-between">
+                    <span class="text-xs font-semibold text-gray-400">DAFTAR PAIR</span>
+                    <button onclick="refreshPairs()" id="refreshBtn" class="text-xs text-trading-blue hover:text-blue-400 transition">
+                        <i class="fas fa-sync-alt mr-1"></i>Refresh
+                    </button>
+                </div>
+                <div id="pairList" class="flex-1 overflow-y-auto p-2 space-y-1">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                        <p class="text-sm">Memuat pair...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Favorites -->
+            <div class="p-4 border-t border-dark-700 max-h-48 overflow-hidden flex flex-col">
+                <h3 class="text-sm font-semibold text-gray-400 mb-2 uppercase tracking-wider">
+                    <i class="fas fa-star mr-2 text-trading-yellow"></i>Favorit
+                </h3>
+                <div id="favoritesList" class="overflow-y-auto space-y-1">
+                    <p class="text-xs text-gray-500 italic">Belum ada favorit</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Content Area -->
+        <main class="flex-1 flex flex-col bg-dark-900">
+            <!-- Chart Section -->
+            <div class="flex-1 p-4 flex flex-col">
+                <!-- Chart Header -->
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <div id="selectedPair" class="text-2xl font-bold text-white">
+                            Pilih Pair
+                        </div>
+                        <div id="priceChange" class="hidden px-2 py-1 rounded text-sm font-medium">
+                            -
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <!-- AI Provider Selection -->
+                        <select id="aiProvider" class="px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm focus:border-trading-purple focus:outline-none">
+                            <option value="deepseek">DeepSeek API</option>
+                            <option value="openai">GPT-4V (OpenAI)</option>
+                            <option value="gemini">Gemini Vision</option>
+                        </select>
+                        <input type="password" id="aiApiKey" placeholder="AI API Key" 
+                            class="px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm w-40 focus:border-trading-purple focus:outline-none">
+                        <button onclick="saveAiKey()" class="px-3 py-2 bg-dark-700 hover:bg-dark-600 rounded-lg text-sm" title="Simpan AI Key">
+                            <i class="fas fa-save text-trading-purple"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Chart Container -->
+                <div id="chartWrapper" class="flex-1 bg-dark-800 rounded-xl border border-dark-700 overflow-hidden relative">
+                    <div id="chart-container"></div>
+                    <div id="chartLoading" class="absolute inset-0 bg-dark-800/80 flex items-center justify-center hidden">
+                        <div class="text-center">
+                            <div class="loading-spinner mx-auto mb-2"></div>
+                            <p class="text-sm text-gray-400">Memuat chart...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Analysis Button -->
+                <div class="mt-4 flex justify-center">
+                    <button onclick="analyzeWithAI()" id="analyzeBtn" disabled
+                        class="px-8 py-3 bg-gradient-to-r from-trading-purple to-trading-blue text-white font-bold rounded-xl shadow-lg shadow-purple-500/20 hover:shadow-purple-500/40 transform hover:scale-105 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
+                        <i class="fas fa-brain mr-2"></i>
+                        Analisis dengan AI
+                    </button>
+                </div>
+            </div>
+
+            <!-- Analysis Results Panel -->
+            <div id="analysisPanel" class="hidden h-80 bg-dark-800 border-t border-dark-700 overflow-y-auto">
+                <div class="p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-white">
+                            <i class="fas fa-chart-bar mr-2 text-trading-purple"></i>
+                            Hasil Analisis AI
+                        </h3>
+                        <button onclick="closeAnalysis()" class="p-2 hover:bg-dark-700 rounded-lg transition">
+                            <i class="fas fa-times text-gray-400"></i>
+                        </button>
+                    </div>
+
+                    <div id="analysisContent" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <!-- Analysis content will be inserted here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- History Panel -->
+            <div id="historyPanel" class="h-48 bg-dark-800 border-t border-dark-700 overflow-hidden flex flex-col">
+                <div class="p-3 bg-dark-900/50 border-b border-dark-700 flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">
+                        <i class="fas fa-history mr-2"></i>Riwayat Analisis
+                    </h3>
+                    <button onclick="clearHistory()" class="text-xs text-red-400 hover:text-red-300 transition">
+                        <i class="fas fa-trash mr-1"></i>Hapus
+                    </button>
+                </div>
+                <div id="historyList" class="flex-1 overflow-y-auto p-2">
+                    <p class="text-center text-gray-500 text-sm py-4">Belum ada riwayat analisis</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+        <span id="toastMessage"></span>
+    </div>
+
+    <script>
+        // ============================================
+        // GLOBAL VARIABLES
+        // ============================================
+        let chart = null;
+        let candlestickSeries = null;
+        let supportResistanceLines = [];
+        let currentPair = null;
+        let currentTimeframe = '15m';
+        let availablePairs = [];
+        let favorites = JSON.parse(localStorage.getItem('favorites') || '[]');
+        let analysisHistory = JSON.parse(localStorage.getItem('analysisHistory') || '[]');
+        let websocket = null;
+        let lastPrice = 0;
+        let apiRateLimits = {
+            exchangeInfo: { weight: 10, lastCall: 0 },
+            klines: { weight: 1, lastCall: 0 }
+        };
+
+        // ============================================
+        // INITIALIZATION
+        // ============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadApiKeys();
+            loadAiKey();
+            fetchExchangeInfo();
+            renderHistory();
+            renderFavorites();
+            
+            // Check if disclaimer was accepted
+            if (localStorage.getItem('disclaimerAccepted') === 'true') {
+                document.getElementById('disclaimerModal').style.display = 'none';
+            }
+        });
+
+        function closeDisclaimer() {
+            localStorage.setItem('disclaimerAccepted', 'true');
+            document.getElementById('disclaimerModal').style.display = 'none';
+        }
+
+        // ============================================
+        // API KEY MANAGEMENT
+        // ============================================
+        function saveApiKeys() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const secretKey = document.getElementById('secretKey').value.trim();
+            
+            if (!apiKey || !secretKey) {
+                showToast('Mohon isi API Key dan Secret Key', 'error');
+                return;
+            }
+            
+            localStorage.setItem('binanceApiKey', apiKey);
+            localStorage.setItem('binanceSecretKey', secretKey);
+            showToast('API Key berhasil disimpan!', 'success');
+            updateConnectionStatus(true);
+        }
+
+        function loadApiKeys() {
+            const apiKey = localStorage.getItem('binanceApiKey');
+            const secretKey = localStorage.getItem('binanceSecretKey');
+            
+            if (apiKey) document.getElementById('apiKey').value = apiKey;
+            if (secretKey) document.getElementById('secretKey').value = secretKey;
+        }
+
+        function clearApiKeys() {
+            localStorage.removeItem('binanceApiKey');
+            localStorage.removeItem('binanceSecretKey');
+            document.getElementById('apiKey').value = '';
+            document.getElementById('secretKey').value = '';
+            showToast('API Key dihapus', 'info');
+            updateConnectionStatus(false);
+        }
+
+        function saveAiKey() {
+            const aiKey = document.getElementById('aiApiKey').value.trim();
+            const provider = document.getElementById('aiProvider').value;
+            
+            if (!aiKey) {
+                showToast('Mohon isi AI API Key', 'error');
+                return;
+            }
+            
+            localStorage.setItem(`${provider}ApiKey`, aiKey);
+            showToast('AI API Key berhasil disimpan!', 'success');
+        }
+
+        function loadAiKey() {
+            const provider = document.getElementById('aiProvider').value;
+            const aiKey = localStorage.getItem(`${provider}ApiKey`);
+            if (aiKey) document.getElementById('aiApiKey').value = aiKey;
+        }
+
+        document.getElementById('aiProvider').addEventListener('change', loadAiKey);
+
+        function updateConnectionStatus(connected) {
+            const statusEl = document.getElementById('connectionStatus');
+            if (connected) {
+                statusEl.innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-trading-green animate-pulse"></span>
+                    <span class="text-trading-green">Connected</span>
+                `;
+            } else {
+                statusEl.innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-gray-500"></span>
+                    <span class="text-gray-400">Disconnected</span>
+                `;
+            }
+        }
+
+        // ============================================
+        // BINANCE API INTEGRATION
+        // ============================================
+        async function fetchExchangeInfo() {
+            const refreshBtn = document.getElementById('refreshBtn');
+            refreshBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Loading...';
+            
+            try {
+                // Check rate limit
+                const now = Date.now();
+                if (now - apiRateLimits.exchangeInfo.lastCall < 60000) {
+                    console.log('Rate limit: skipping exchangeInfo call');
+                }
+                apiRateLimits.exchangeInfo.lastCall = now;
+                
+                const response = await fetch('https://fapi.binance.com/fapi/v1/exchangeInfo');
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                
+                // Filter only USDT perpetual futures
+                availablePairs = data.symbols
+                    .filter(s => s.quoteAsset === 'USDT' && s.status === 'TRADING' && s.contractType === 'PERPETUAL')
+                    .map(s => ({
+                        symbol: s.symbol,
+                        baseAsset: s.baseAsset,
+                        quoteAsset: s.quoteAsset,
+                        pricePrecision: s.pricePrecision,
+                        quantityPrecision: s.quantityPrecision
+                    }))
+                    .sort((a, b) => a.symbol.localeCompare(b.symbol));
+                
+                renderPairList(availablePairs);
+                showToast(`${availablePairs.length} pair futures dimuat`, 'success');
+                updateConnectionStatus(true);
+            } catch (error) {
+                console.error('Error fetching exchange info:', error);
+                showToast('Gagal memuat pair: ' + error.message, 'error');
+                document.getElementById('pairList').innerHTML = `
+                    <div class="text-center py-8 text-red-400">
+                        <i class="fas fa-exclamation-circle text-2xl mb-2"></i>
+                        <p class="text-sm">Gagal memuat pair</p>
+                        <button onclick="fetchExchangeInfo()" class="mt-2 text-trading-blue hover:underline text-sm">
+                            Coba Lagi
+                        </button>
+                    </div>
+                `;
+            } finally {
+                refreshBtn.innerHTML = '<i class="fas fa-sync-alt mr-1"></i>Refresh';
+            }
+        }
+
+        function refreshPairs() {
+            fetchExchangeInfo();
+        }
+
+        async function fetchKlines(symbol, interval, limit = 200) {
+            try {
+                // Check rate limit
+                const now = Date.now();
+                if (now - apiRateLimits.klines.lastCall < 100) {
+                    await new Promise(r => setTimeout(r, 100));
+                }
+                apiRateLimits.klines.lastCall = now;
+                
+                const response = await fetch(
+                    `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
+                );
+                
+                if (!response.ok) {
+                    if (response.status === 429) {
+                        throw new Error('Rate limit exceeded. Mohon tunggu sebentar.');
+                    }
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                return data.map(k => ({
+                    time: k[0] / 1000,
+                    open: parseFloat(k[1]),
+                    high: parseFloat(k[2]),
+                    low: parseFloat(k[3]),
+                    close: parseFloat(k[4]),
+                    volume: parseFloat(k[5])
+                }));
+            } catch (error) {
+                console.error('Error fetching klines:', error);
+                showToast(error.message, 'error');
+                return null;
+            }
+        }
+
+        // ============================================
+        // PAIR LIST MANAGEMENT
+        // ============================================
+        function renderPairList(pairs) {
+            const listEl = document.getElementById('pairList');
+            
+            if (pairs.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-search text-2xl mb-2"></i>
+                        <p class="text-sm">Tidak ada pair ditemukan</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            listEl.innerHTML = pairs.map(pair => `
+                <div class="pair-item flex items-center justify-between p-3 rounded-lg cursor-pointer ${currentPair === pair.symbol ? 'bg-trading-blue/20 border border-trading-blue/50' : 'bg-dark-900/50'}"
+                     onclick="selectPair('${pair.symbol}')">
+                    <div>
+                        <span class="font-medium text-sm">${pair.symbol}</span>
+                        <span class="text-xs text-gray-500 ml-1">${pair.baseAsset}/${pair.quoteAsset}</span>
+                    </div>
+                    <button onclick="event.stopPropagation(); toggleFavorite('${pair.symbol}')" 
+                        class="p-1 hover:bg-dark-700 rounded transition ${favorites.includes(pair.symbol) ? 'text-trading-yellow' : 'text-gray-600'}">
+                        <i class="fas fa-star"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function filterPairs(query) {
+            const filtered = availablePairs.filter(p => 
+                p.symbol.toLowerCase().includes(query.toLowerCase()) ||
+                p.baseAsset.toLowerCase().includes(query.toLowerCase())
+            );
+            renderPairList(filtered);
+        }
+
+        function selectPair(symbol) {
+            currentPair = symbol;
+            document.getElementById('selectedPair').textContent = symbol;
+            document.getElementById('analyzeBtn').disabled = false;
+            
+            // Update pair list highlight
+            renderPairList(availablePairs.filter(p => 
+                p.symbol.toLowerCase().includes(document.getElementById('pairSearch').value.toLowerCase())
+            ));
+            
+            loadChart(symbol, currentTimeframe);
+            connectWebSocket(symbol);
+            
+            showToast(`Pair ${symbol} dipilih`, 'info');
+        }
+
+        function toggleFavorite(symbol) {
+            const index = favorites.indexOf(symbol);
+            if (index > -1) {
+                favorites.splice(index, 1);
+                showToast(`${symbol} dihapus dari favorit`, 'info');
+            } else {
+                favorites.push(symbol);
+                showToast(`${symbol} ditambahkan ke favorit`, 'success');
+            }
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            renderFavorites();
+            
+            // Re-render pair list to update star icons
+            renderPairList(availablePairs.filter(p => 
+                p.symbol.toLowerCase().includes(document.getElementById('pairSearch').value.toLowerCase())
+            ));
+        }
+
+        function renderFavorites() {
+            const listEl = document.getElementById('favoritesList');
+            
+            if (favorites.length === 0) {
+                listEl.innerHTML = '<p class="text-xs text-gray-500 italic">Belum ada favorit</p>';
+                return;
+            }
+            
+            listEl.innerHTML = favorites.map(symbol => `
+                <div class="flex items-center justify-between p-2 rounded-lg bg-dark-900/50 hover:bg-dark-700 cursor-pointer transition"
+                     onclick="selectPair('${symbol}')">
+                    <span class="text-sm">${symbol}</span>
+                    <button onclick="event.stopPropagation(); toggleFavorite('${symbol}')" 
+                        class="p-1 text-trading-yellow hover:text-red-400 transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        // ============================================
+        // TIMEFRAME MANAGEMENT
+        // ============================================
+        function setTimeframe(tf) {
+            currentTimeframe = tf;
+            
+            // Update button styles
+            document.getElementById('tf-15m').className = tf === '15m' 
+                ? 'flex-1 py-2 px-3 rounded-lg bg-trading-blue text-white text-sm font-medium transition'
+                : 'flex-1 py-2 px-3 rounded-lg bg-dark-700 text-gray-400 text-sm font-medium hover:bg-dark-600 transition';
+            
+            document.getElementById('tf-1h').className = tf === '1h'
+                ? 'flex-1 py-2 px-3 rounded-lg bg-trading-blue text-white text-sm font-medium transition'
+                : 'flex-1 py-2 px-3 rounded-lg bg-dark-700 text-gray-400 text-sm font-medium hover:bg-dark-600 transition';
+            
+            if (currentPair) {
+                loadChart(currentPair, tf);
+            }
+        }
+
+        // ============================================
+        // CHART IMPLEMENTATION
+        // ============================================
+        async function loadChart(symbol, timeframe) {
+            const loadingEl = document.getElementById('chartLoading');
+            loadingEl.classList.remove('hidden');
+            
+            try {
+                const data = await fetchKlines(symbol, timeframe);
+                if (!data) return;
+                
+                // Clear previous chart
+                if (chart) {
+                    chart.remove();
+                }
+                
+                // Clear support/resistance lines
+                supportResistanceLines = [];
+                
+                // Create new chart
+                const chartContainer = document.getElementById('chart-container');
+                chartContainer.innerHTML = '';
+                
+                chart = LightweightCharts.createChart(chartContainer, {
+                    layout: {
+                        background: { color: '#1e293b' },
+                        textColor: '#94a3b8',
+                    },
+                    grid: {
+                        vertLines: { color: '#334155' },
+                        horzLines: { color: '#334155' },
+                    },
+                    crosshair: {
+                        mode: LightweightCharts.CrosshairMode.Normal,
+                    },
+                    rightPriceScale: {
+                        borderColor: '#334155',
+                    },
+                    timeScale: {
+                        borderColor: '#334155',
+                        timeVisible: true,
+                    },
+                });
+                
+                candlestickSeries = chart.addCandlestickSeries({
+                    upColor: '#10b981',
+                    downColor: '#ef4444',
+                    borderUpColor: '#10b981',
+                    borderDownColor: '#ef4444',
+                    wickUpColor: '#10b981',
+                    wickDownColor: '#ef4444',
+                });
+                
+                candlestickSeries.setData(data);
+                
+                // Fit content
+                chart.timeScale().fitContent();
+                
+                // Update price change
+                updatePriceChange(data);
+                
+            } catch (error) {
+                console.error('Error loading chart:', error);
+                showToast('Gagal memuat chart', 'error');
+            } finally {
+                loadingEl.classList.add('hidden');
+            }
+        }
+
+        function updatePriceChange(data) {
+            if (data.length < 2) return;
+            
+            const firstPrice = data[0].open;
+            const lastPrice = data[data.length - 1].close;
+            const change = ((lastPrice - firstPrice) / firstPrice) * 100;
+            
+            const changeEl = document.getElementById('priceChange');
+            changeEl.classList.remove('hidden');
+            changeEl.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+            changeEl.className = `px-2 py-1 rounded text-sm font-medium ${change >= 0 ? 'bg-trading-green/20 text-trading-green' : 'bg-trading-red/20 text-trading-red'}`;
+        }
+
+        // ============================================
+        // WEBSOCKET FOR REAL-TIME PRICE
+        // ============================================
+        function connectWebSocket(symbol) {
+            // Close existing connection
+            if (websocket) {
+                websocket.close();
+            }
+            
+            const wsUrl = `wss://fstream.binance.com/ws/${symbol.toLowerCase()}@aggTrade`;
+            websocket = new WebSocket(wsUrl);
+            
+            websocket.onopen = () => {
+                console.log('WebSocket connected');
+                document.getElementById('livePriceDisplay').classList.remove('hidden');
+            };
+            
+            websocket.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                const price = parseFloat(data.p);
+                updateLivePrice(price);
+            };
+            
+            websocket.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+            
+            websocket.onclose = () => {
+                console.log('WebSocket disconnected');
+                document.getElementById('livePriceDisplay').classList.add('hidden');
+            };
+        }
+
+        function updateLivePrice(price) {
+            const priceEl = document.getElementById('livePrice');
+            
+            if (lastPrice > 0) {
+                if (price > lastPrice) {
+                    priceEl.className = 'text-lg font-mono font-bold price-up';
+                } else if (price < lastPrice) {
+                    priceEl.className = 'text-lg font-mono font-bold price-down';
+                }
+            }
+            
+            priceEl.textContent = price.toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 8
+            });
+            
+            lastPrice = price;
+            
+            // Remove animation class after animation completes
+            setTimeout(() => {
+                priceEl.className = 'text-lg font-mono font-bold text-white';
+            }, 500);
+        }
+
+        // ============================================
+        // AI ANALYSIS
+        // ============================================
+        async function analyzeWithAI() {
+            if (!currentPair) {
+                showToast('Pilih pair terlebih dahulu', 'error');
+                return;
+            }
+            
+            const provider = document.getElementById('aiProvider').value;
+            const aiKey = document.getElementById('aiApiKey').value.trim();
+            
+            if (!aiKey) {
+                showToast('Masukkan AI API Key terlebih dahulu', 'error');
+                return;
+            }
+            
+            const btn = document.getElementById('analyzeBtn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Menganalisis...';
+            btn.disabled = true;
+            
+            try {
+                // Get OHLCV data
+                const data = await fetchKlines(currentPair, currentTimeframe, 100);
+                if (!data) throw new Error('Gagal mengambil data');
+                
+                // Prepare data for AI
+                const ohlcvData = data.map(d => ({
+                    time: new Date(d.time * 1000).toISOString(),
+                    open: d.open,
+                    high: d.high,
+                    low: d.low,
+                    close: d.close,
+                    volume: d.volume
+                }));
+                
+                let analysis;
+                
+                // Try AI analysis first
+                try {
+                    switch (provider) {
+                        case 'deepseek':
+                            analysis = await analyzeWithDeepSeek(aiKey, ohlcvData);
+                            break;
+                        case 'openai':
+                            analysis = await analyzeWithOpenAI(aiKey, ohlcvData);
+                            break;
+                        case 'gemini':
+                            analysis = await analyzeWithGemini(aiKey, ohlcvData);
+                            break;
+                        default:
+                            throw new Error('Provider tidak dikenal');
+                    }
+                } catch (aiError) {
+                    console.warn('AI analysis failed, using fallback:', aiError);
+                    showToast('AI tidak merespons, menggunakan indikator teknikal...', 'warning');
+                    analysis = calculateTechnicalIndicators(data);
+                }
+                
+                // Display analysis
+                displayAnalysis(analysis);
+                
+                // Draw support/resistance on chart
+                drawSupportResistance(analysis);
+                
+                // Save to history
+                saveToHistory(analysis);
+                
+            } catch (error) {
+                console.error('Analysis error:', error);
+                showToast('Gagal menganalisis: ' + error.message, 'error');
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        async function analyzeWithDeepSeek(apiKey, ohlcvData) {
+            const prompt = createAnalysisPrompt(ohlcvData);
+            
+            const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'deepseek-chat',
+                    messages: [
+                        {
+                            role: 'system',
+                            content: 'Anda adalah analis trading crypto profesional yang spesialisasi dalam scalping. Berikan analisis teknikal yang presisi dengan data numerik yang jelas.'
+                        },
+                        {
+                            role: 'user',
+                            content: prompt
+                        }
+                    ],
+                    temperature: 0.3
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`DeepSeek API error: ${response.status}`);
+            }
+            
+            const result = await response.json();
+            return parseAIResponse(result.choices[0].message.content, ohlcvData);
+        }
+
+        async function analyzeWithOpenAI(apiKey, ohlcvData) {
+            const prompt = createAnalysisPrompt(ohlcvData);
+            
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4',
+                    messages: [
+                        {
+                            role: 'system',
+                            content: 'Anda adalah analis trading crypto profesional yang spesialisasi dalam scalping. Berikan analisis teknikal yang presisi dengan data numerik yang jelas.'
+                        },
+                        {
+                            role: 'user',
+                            content: prompt
+                        }
+                    ],
+                    temperature: 0.3
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`OpenAI API error: ${response.status}`);
+            }
+            
+            const result = await response.json();
+            return parseAIResponse(result.choices[0].message.content, ohlcvData);
+        }
+
+        async function analyzeWithGemini(apiKey, ohlcvData) {
+            const prompt = createAnalysisPrompt(ohlcvData);
+            
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [{
+                            text: prompt
+                        }]
+                    }]
+                })
+            });
+            
+            if (!response.ok) {
+                throw new Error(`Gemini API error: ${response.status}`);
+            }
+            
+            const result = await response.json();
+            return parseAIResponse(result.candidates[0].content.parts[0].text, ohlcvData);
+        }
+
+        function createAnalysisPrompt(ohlcvData) {
+            const latest = ohlcvData[ohlcvData.length - 1];
+            const previous = ohlcvData[ohlcvData.length - 2];
+            
+            return `Analisis data OHLCV berikut untuk scalping crypto pada timeframe ${currentTimeframe}:
+
+Pair: ${currentPair}
+Data terakhir:
+- Open: ${latest.open}
+- High: ${latest.high}
+- Low: ${latest.low}
+- Close: ${latest.close}
+- Volume: ${latest.volume}
+
+${ohlcvData.slice(-20).map(d => `Time: ${d.time}, O: ${d.open}, H: ${d.high}, L: ${d.low}, C: ${d.close}, V: ${d.volume}`).join('\n')}
+
+Berikan analisis dalam format JSON berikut:
+{
+  "signal": "BUY" atau "SELL",
+  "confidence": 0-100,
+  "entryPrice": number,
+  "stopLoss": number,
+  "takeProfit1": number,
+  "takeProfit2": number,
+  "supportLevels": [number, number],
+  "resistanceLevels": [number, number],
+  "holdDuration": "estimasi waktu",
+  "reasons": ["alasan 1", "alasan 2", "alasan 3"],
+  "riskReward": "1:X"
+}
+
+Untuk scalping:
+- Risk:Reward minimal 1:1.5
+- TP1 = 50% posisi, TP2 = 50% posisi
+- Gunakan support/resistance terdekat untuk SL dan TP`;
+        }
+
+        function parseAIResponse(content, ohlcvData) {
+            try {
+                // Try to extract JSON from response
+                const jsonMatch = content.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    return JSON.parse(jsonMatch[0]);
+                }
+                
+                // Fallback to technical indicators
+                return calculateTechnicalIndicators(ohlcvData);
+            } catch (error) {
+                console.error('Error parsing AI response:', error);
+                return calculateTechnicalIndicators(ohlcvData);
+            }
+        }
+
+        // ============================================
+        // TECHNICAL INDICATORS FALLBACK
+        // ============================================
+        function calculateTechnicalIndicators(data) {
+            const closes = data.map(d => d.close);
+            const highs = data.map(d => d.high);
+            const lows = data.map(d => d.low);
+            
+            // Calculate RSI
+            const rsi = calculateRSI(closes, 14);
+            
+            // Calculate MACD
+            const macd = calculateMACD(closes);
+            
+            // Find support and resistance
+            const supportResistance = findSupportResistance(highs, lows, closes);
+            
+            // Determine signal
+            const lastClose = closes[closes.length - 1];
+            let signal = 'NEUTRAL';
+            let confidence = 50;
+            let reasons = [];
+            
+            // RSI analysis
+            if (rsi < 30) {
+                signal = 'BUY';
+                confidence += 15;
+                reasons.push('RSI oversold (< 30) menunjukkan potensi pembalikan naik');
+            } else if (rsi > 70) {
+                signal = 'SELL';
+                confidence += 15;
+                reasons.push('RSI overbought (> 70) menunjukkan potensi pembalikan turun');
+            } else {
+                reasons.push(`RSI neutral (${rsi.toFixed(2)})`);
+            }
+            
+            // MACD analysis
+            if (macd.macd > macd.signal) {
+                if (signal === 'BUY') confidence += 10;
+                else if (signal === 'NEUTRAL') signal = 'BUY';
+                reasons.push('MACD bullish crossover');
+            } else {
+                if (signal === 'SELL') confidence += 10;
+                else if (signal === 'NEUTRAL') signal = 'SELL';
+                reasons.push('MACD bearish crossover');
+            }
+            
+            // Support/Resistance analysis
+            const nearestSupport = supportResistance.supports[supportResistance.supports.length - 1];
+            const nearestResistance = supportResistance.resistances[supportResistance.resistances.length - 1];
+            
+            if (lastClose > nearestResistance) {
+                signal = 'BUY';
+                confidence += 10;
+                reasons.push('Harga breakout di atas resistance');
+            } else if (lastClose < nearestSupport) {
+                signal = 'SELL';
+                confidence += 10;
+                reasons.push('Harga breakdown di bawah support');
+            }
+            
+            // Calculate entry, SL, TP
+            const atr = calculateATR(highs, lows, closes, 14);
+            const entryPrice = lastClose;
+            const stopLoss = signal === 'BUY' 
+                ? Math.min(nearestSupport, entryPrice - atr * 1.5)
+                : Math.max(nearestResistance, entryPrice + atr * 1.5);
+            
+            const risk = Math.abs(entryPrice - stopLoss);
+            const takeProfit1 = signal === 'BUY' ? entryPrice + risk * 1.5 : entryPrice - risk * 1.5;
+            const takeProfit2 = signal === 'BUY' ? entryPrice + risk * 2.5 : entryPrice - risk * 2.5;
+            
+            return {
+                signal: signal,
+                confidence: Math.min(confidence, 100),
+                entryPrice: entryPrice,
+                stopLoss: stopLoss,
+                takeProfit1: takeProfit1,
+                takeProfit2: takeProfit2,
+                supportLevels: supportResistance.supports.slice(-2),
+                resistanceLevels: supportResistance.resistances.slice(-2),
+                holdDuration: currentTimeframe === '15m' ? '15-45 menit' : '1-3 jam',
+                reasons: reasons,
+                riskReward: '1:1.5 - 1:2.5',
+                isFallback: true
+            };
+        }
+
+        function calculateRSI(closes, period) {
+            let gains = 0;
+            let losses = 0;
+            
+            for (let i = 1; i <= period; i++) {
+                const change = closes[closes.length - i] - closes[closes.length - i - 1];
+                if (change > 0) gains += change;
+                else losses -= change;
+            }
+            
+            const avgGain = gains / period;
+            const avgLoss = losses / period;
+            
+            if (avgLoss === 0) return 100;
+            
+            const rs = avgGain / avgLoss;
+            return 100 - (100 / (1 + rs));
+        }
+
+        function calculateMACD(closes) {
+            const ema12 = calculateEMA(closes, 12);
+            const ema26 = calculateEMA(closes, 26);
+            const macdLine = ema12 - ema26;
+            
+            // Simplified signal line (9-period EMA of MACD)
+            const signalLine = macdLine * 0.9; // Approximation
+            
+            return {
+                macd: macdLine,
+                signal: signalLine,
+                histogram: macdLine - signalLine
+            };
+        }
+
+        function calculateEMA(closes, period) {
+            const multiplier = 2 / (period + 1);
+            let ema = closes[0];
+            
+            for (let i = 1; i < closes.length; i++) {
+                ema = (closes[i] - ema) * multiplier + ema;
+            }
+            
+            return ema;
+        }
+
+        function findSupportResistance(highs, lows, closes) {
+            const supports = [];
+            const resistances = [];
+            
+            // Simple pivot detection
+            for (let i = 2; i < lows.length - 2; i++) {
+                // Support: low is lower than neighbors
+                if (lows[i] < lows[i-1] && lows[i] < lows[i-2] && 
+                    lows[i] < lows[i+1] && lows[i] < lows[i+2]) {
+                    supports.push(lows[i]);
+                }
+                
+                // Resistance: high is higher than neighbors
+                if (highs[i] > highs[i-1] && highs[i] > highs[i-2] && 
+                    highs[i] > highs[i+1] && highs[i] > highs[i+2]) {
+                    resistances.push(highs[i]);
+                }
+            }
+            
+            // Sort and get unique levels
+            const uniqueSupports = [...new Set(supports.sort((a, b) => b - a))].slice(0, 3);
+            const uniqueResistances = [...new Set(resistances.sort((a, b) => a - b))].slice(0, 3);
+            
+            return {
+                supports: uniqueSupports.length > 0 ? uniqueSupports : [Math.min(...lows)],
+                resistances: uniqueResistances.length > 0 ? uniqueResistances : [Math.max(...highs)]
+            };
+        }
+
+        function calculateATR(highs, lows, closes, period) {
+            const trs = [];
+            
+            for (let i = 1; i < highs.length; i++) {
+                const tr1 = highs[i] - lows[i];
+                const tr2 = Math.abs(highs[i] - closes[i-1]);
+                const tr3 = Math.abs(lows[i] - closes[i-1]);
+                trs.push(Math.max(tr1, tr2, tr3));
+            }
+            
+            return trs.slice(-period).reduce((a, b) => a + b, 0) / period;
+        }
+
+        // ============================================
+        // SUPPORT/RESISTANCE DRAWING
+        // ============================================
+        function drawSupportResistance(analysis) {
+            if (!chart || !candlestickSeries) return;
+            
+            // Clear previous lines
+            supportResistanceLines.forEach(line => chart.removeSeries(line));
+            supportResistanceLines = [];
+            
+            // Draw support levels (green)
+            if (analysis.supportLevels) {
+                analysis.supportLevels.forEach((level, index) => {
+                    const line = chart.addLineSeries({
+                        color: '#10b981',
+                        lineWidth: 2,
+                        lineStyle: index === 0 ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+                        title: `Support ${index + 1}`
+                    });
+                    
+                    const data = candlestickSeries.data();
+                    line.setData(data.map(d => ({ time: d.time, value: level })));
+                    supportResistanceLines.push(line);
+                });
+            }
+            
+            // Draw resistance levels (red)
+            if (analysis.resistanceLevels) {
+                analysis.resistanceLevels.forEach((level, index) => {
+                    const line = chart.addLineSeries({
+                        color: '#ef4444',
+                        lineWidth: 2,
+                        lineStyle: index === 0 ? LightweightCharts.LineStyle.Solid : LightweightCharts.LineStyle.Dashed,
+                        title: `Resistance ${index + 1}`
+                    });
+                    
+                    const data = candlestickSeries.data();
+                    line.setData(data.map(d => ({ time: d.time, value: level })));
+                    supportResistanceLines.push(line);
+                });
+            }
+            
+            // Draw entry price (blue)
+            if (analysis.entryPrice) {
+                const entryLine = chart.addLineSeries({
+                    color: '#3b82f6',
+                    lineWidth: 2,
+                    lineStyle: LightweightCharts.LineStyle.Solid,
+                    title: 'Entry'
+                });
+                
+                const data = candlestickSeries.data();
+                entryLine.setData(data.map(d => ({ time: d.time, value: analysis.entryPrice })));
+                supportResistanceLines.push(entryLine);
+            }
+            
+            // Draw stop loss (orange)
+            if (analysis.stopLoss) {
+                const slLine = chart.addLineSeries({
+                    color: '#f59e0b',
+                    lineWidth: 2,
+                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    title: 'Stop Loss'
+                });
+                
+                const data = candlestickSeries.data();
+                slLine.setData(data.map(d => ({ time: d.time, value: analysis.stopLoss })));
+                supportResistanceLines.push(slLine);
+            }
+            
+            // Draw take profits (purple)
+            if (analysis.takeProfit1) {
+                const tp1Line = chart.addLineSeries({
+                    color: '#8b5cf6',
+                    lineWidth: 2,
+                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    title: 'TP1'
+                });
+                
+                const data = candlestickSeries.data();
+                tp1Line.setData(data.map(d => ({ time: d.time, value: analysis.takeProfit1 })));
+                supportResistanceLines.push(tp1Line);
+            }
+            
+            if (analysis.takeProfit2) {
+                const tp2Line = chart.addLineSeries({
+                    color: '#a78bfa',
+                    lineWidth: 2,
+                    lineStyle: LightweightCharts.LineStyle.Dashed,
+                    title: 'TP2'
+                });
+                
+                const data = candlestickSeries.data();
+                tp2Line.setData(data.map(d => ({ time: d.time, value: analysis.takeProfit2 })));
+                supportResistanceLines.push(tp2Line);
+            }
+        }
+
+        // ============================================
+        // ANALYSIS DISPLAY
+        // ============================================
+        function displayAnalysis(analysis) {
+            const panel = document.getElementById('analysisPanel');
+            const content = document.getElementById('analysisContent');
+            
+            const signalColor = analysis.signal === 'BUY' ? 'trading-green' : 
+                               analysis.signal === 'SELL' ? 'trading-red' : 'gray-400';
+            
+            const confidenceColor = analysis.confidence >= 70 ? 'trading-green' : 
+                                   analysis.confidence >= 50 ? 'trading-yellow' : 'trading-red';
+            
+            content.innerHTML = `
+                <!-- Signal Card -->
+                <div class="analysis-card rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-gray-400 text-sm">SIGNAL</span>
+                        ${analysis.isFallback ? '<span class="text-xs bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded">Fallback</span>' : ''}
+                    </div>
+                    <div class="text-4xl font-bold text-${signalColor} mb-2">${analysis.signal}</div>
+                    <div class="mt-4">
+                        <div class="flex items-center justify-between text-sm mb-1">
+                            <span class="text-gray-400">Confidence</span>
+                            <span class="text-${confidenceColor}">${analysis.confidence}%</span>
+                        </div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill bg-${confidenceColor}" style="width: ${analysis.confidence}%"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Price Levels Card -->
+                <div class="analysis-card rounded-xl p-4 border-l-trading-blue">
+                    <h4 class="text-gray-400 text-sm mb-3">PRICE LEVELS</h4>
+                    <div class="space-y-2">
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Entry</span>
+                            <span class="font-mono text-trading-blue">${analysis.entryPrice?.toFixed(4) || '-'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Stop Loss</span>
+                            <span class="font-mono text-trading-yellow">${analysis.stopLoss?.toFixed(4) || '-'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Take Profit 1</span>
+                            <span class="font-mono text-trading-purple">${analysis.takeProfit1?.toFixed(4) || '-'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Take Profit 2</span>
+                            <span class="font-mono text-purple-400">${analysis.takeProfit2?.toFixed(4) || '-'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Risk:Reward</span>
+                            <span class="font-mono text-white">${analysis.riskReward || '-'}</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Analysis Details Card -->
+                <div class="analysis-card rounded-xl p-4 border-l-trading-purple">
+                    <h4 class="text-gray-400 text-sm mb-3">ANALYSIS</h4>
+                    <div class="space-y-2">
+                        <div class="flex justify-between">
+                            <span class="text-gray-400 text-sm">Hold Duration</span>
+                            <span class="text-white">${analysis.holdDuration || '-'}</span>
+                        </div>
+                        <div class="mt-3">
+                            <span class="text-gray-400 text-sm block mb-2">Reasons:</span>
+                            <ul class="space-y-1">
+                                ${analysis.reasons?.map(r => `<li class="text-xs text-gray-300 flex items-start"><i class="fas fa-check text-trading-green mr-2 mt-0.5"></i>${r}</li>`).join('') || '<li class="text-xs text-gray-500">-</li>'}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            panel.classList.remove('hidden');
+        }
+
+        function closeAnalysis() {
+            document.getElementById('analysisPanel').classList.add('hidden');
+        }
+
+        // ============================================
+        // HISTORY MANAGEMENT
+        // ============================================
+        function saveToHistory(analysis) {
+            const historyItem = {
+                pair: currentPair,
+                timeframe: currentTimeframe,
+                timestamp: new Date().toISOString(),
+                signal: analysis.signal,
+                confidence: analysis.confidence,
+                entryPrice: analysis.entryPrice,
+                stopLoss: analysis.stopLoss,
+                takeProfit1: analysis.takeProfit1,
+                takeProfit2: analysis.takeProfit2
+            };
+            
+            analysisHistory.unshift(historyItem);
+            if (analysisHistory.length > 50) {
+                analysisHistory = analysisHistory.slice(0, 50);
+            }
+            
+            localStorage.setItem('analysisHistory', JSON.stringify(analysisHistory));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const listEl = document.getElementById('historyList');
+            
+            if (analysisHistory.length === 0) {
+                listEl.innerHTML = '<p class="text-center text-gray-500 text-sm py-4">Belum ada riwayat analisis</p>';
+                return;
+            }
+            
+            listEl.innerHTML = analysisHistory.map(item => {
+                const date = new Date(item.timestamp);
+                const signalColor = item.signal === 'BUY' ? 'text-trading-green' : 
+                                   item.signal === 'SELL' ? 'text-trading-red' : 'text-gray-400';
+                
+                return `
+                    <div class="flex items-center justify-between p-2 rounded-lg bg-dark-900/50 hover:bg-dark-700 transition text-sm">
+                        <div class="flex items-center gap-3">
+                            <span class="font-medium">${item.pair}</span>
+                            <span class="text-gray-500 text-xs">${item.timeframe}</span>
+                            <span class="${signalColor} font-bold">${item.signal}</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs text-gray-400">
+                            <span>Conf: ${item.confidence}%</span>
+                            <span>${date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function clearHistory() {
+            if (confirm('Hapus semua riwayat analisis?')) {
+                analysisHistory = [];
+                localStorage.removeItem('analysisHistory');
+                renderHistory();
+                showToast('Riwayat dihapus', 'info');
+            }
+        }
+
+        // ============================================
+        // SCREENSHOT EXPORT
+        // ============================================
+        async function exportScreenshot() {
+            try {
+                const element = document.getElementById('chartWrapper');
+                const canvas = await html2canvas(element, {
+                    backgroundColor: '#1e293b',
+                    scale: 2
+                });
+                
+                const link = document.createElement('a');
+                link.download = `chart-${currentPair || 'crypto'}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.png`;
+                link.href = canvas.toDataURL();
+                link.click();
+                
+                showToast('Screenshot berhasil diunduh!', 'success');
+            } catch (error) {
+                console.error('Screenshot error:', error);
+                showToast('Gagal mengambil screenshot', 'error');
+            }
+        }
+
+        // ============================================
+        // TOAST NOTIFICATIONS
+        // ============================================
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            
+            const colors = {
+                success: 'bg-trading-green',
+                error: 'bg-trading-red',
+                warning: 'bg-trading-yellow text-dark-900',
+                info: 'bg-trading-blue'
+            };
+            
+            toast.className = `fixed bottom-4 right-4 px-6 py-3 rounded-lg shadow-lg transform transition-all duration-300 z-50 ${colors[type] || colors.info} text-white`;
+            toastMessage.textContent = message;
+            
+            // Show toast
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            // Hide after 3 seconds
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // ============================================
+        // CLEANUP
+        // ============================================
+        window.addEventListener('beforeunload', () => {
+            if (websocket) {
+                websocket.close();
+            }
+        });
+    </script>
+</body>
+</html>
